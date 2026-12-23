@@ -174,6 +174,17 @@ jobs:
         if: runner.os != 'Windows'
         run: go tool cover -func=coverage.out
 
+      - name: Check coverage floor (80%)
+        # Enforce the 80% minimum coverage floor using exact decimal math and
+        # add a per-package summary to $GITHUB_STEP_SUMMARY. Raise this number
+        # over time as coverage improves.
+        if: runner.os == 'Linux'
+        uses: shoubhitroy-create/coverwhy@025280ccfa6357d0bfce32b8f032ce2af0e984c0 # v0.3.0
+        with:
+          head: coverage.out
+          by-package: 'true'
+          min-coverage: '80'
+
       - name: Upload coverage profile
         # Upload once, from the canonical Linux job, to avoid several jobs
         # racing for the same artifact name.
