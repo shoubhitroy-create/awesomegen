@@ -1,0 +1,20 @@
+# Enforce LF line endings so Windows checkouts match the repository and
+# tools like gofmt do not report every file as changed.
+# Matches the golangci-lint recommendation for Go repositories.
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+.dockerignore text eol=lf
+CODEOWNERS text eol=lf
+LICENSE text eol=lf

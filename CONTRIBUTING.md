@@ -112,6 +112,16 @@ positives.
   not *what*.
 * Errors are wrapped with `%w` and given context, for example
   `fmt.Errorf("parse config %s: %w", path, err)`.
+* Line endings are pinned to LF in `.gitattributes`. A fresh clone applies
+  this automatically. If you already have a Windows working tree with CRLF
+  files, commit or stash local changes first and rewrite the checked-out
+  files (note that `git add --renormalize .` only updates the index, not
+  clean working-tree files):
+
+  ```bash
+  git rm --cached -r .
+  git reset --hard
+  ```
 
 ---
 
