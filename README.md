@@ -627,6 +627,12 @@ To rehearse a release without publishing anything, run `make snapshot`. The
 snapshot version carries a `-next` suffix, so it can never be mistaken for a
 published release. The details are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+There is no separate `CHANGELOG.md`: GoReleaser generates the release notes
+from the commit history, and the published
+[GitHub releases](https://github.com/davidcollom/awesomegen/releases) serve as
+the changelog. See [.goreleaser.yaml](.goreleaser.yaml) for the commit
+filters and groupings.
+
 ---
 
 ## Security
