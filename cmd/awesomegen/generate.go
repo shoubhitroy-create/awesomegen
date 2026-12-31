@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/go-logr/logr"
@@ -427,6 +428,7 @@ func writeFileAtomic(root, path string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create output directory %s: %w", dir, err)
 	}
+	removeStaleTempFiles(dir, tempFileMaxAge)
 
 	// The mode of the file that is replaced is kept: a README that only its
 	// owner may read does not become readable by everybody. A file that does
@@ -481,11 +483,52 @@ func writeFileAtomic(root, path string, data []byte) error {
 	return nil
 }
 
+const (
+	// tempFilePrefix and tempFileSuffix identify temporary files created by a
+	// run of the generator.
+	tempFilePrefix = ".awesomegen-"
+	tempFileSuffix = ".tmp"
+
+	// tempFileMaxAge keeps stale-file cleanup from removing an in-flight
+	// temporary file that belongs to a concurrent run.
+	tempFileMaxAge = time.Hour
+)
+
 // tempFileNames is the number of names that are tried before the creation of
 // a temporary file is given up.
 //
 // The names are random, so a name that is taken is rare.
 const tempFileNames = 10
+
+// removeStaleTempFiles removes leftover temporary files in dir that are older
+// than maxAge.
+//
+// Only regular files matching the generator's naming pattern are removed;
+// symbolic links and directories are skipped, and individual errors are
+// ignored so cleanup remains best-effort when another run races with it.
+func removeStaleTempFiles(dir string, maxAge time.Duration) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	minLen := len(tempFilePrefix) + len(tempFileSuffix)
+	for _, entry := range entries {
+		name := entry.Name()
+		if len(name) <= minLen || !strings.HasPrefix(name, tempFilePrefix) || !strings.HasSuffix(name, tempFileSuffix) {
+			continue
+		}
+		if typ := entry.Type(); typ&os.ModeSymlink != 0 || typ.IsDir() {
+			continue
+		}
+		fullPath := filepath.Join(dir, name)
+		info, err := os.Lstat(fullPath)
+		if err != nil || !info.Mode().IsRegular() || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		_ = os.Remove(fullPath)
+	}
+}
 
 // tempFileMode returns the mode of the temporary file that carries the
 // content of a file.
@@ -523,7 +566,7 @@ func createTempFile(dir string, mode os.FileMode) (*os.File, error) {
 		if err != nil {
 			return nil, err
 		}
-		path := filepath.Join(dir, ".awesomegen-"+name+".tmp")
+		path := filepath.Join(dir, tempFilePrefix+name+tempFileSuffix)
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, mode)
 		if err == nil {
 			return f, nil

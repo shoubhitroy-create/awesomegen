@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
@@ -445,4 +446,58 @@ func TestUnknownSubcommandFails(t *testing.T) {
 	_, err := run(t, "nope")
 	require.Error(t, err)
 	require.True(t, strings.Contains(err.Error(), "nope") || strings.Contains(err.Error(), "unknown"))
+}
+
+// TestWriteFileAtomicRemovesStaleTempFiles makes sure that leftovers from a
+// killed run are cleaned up before writing, without touching an in-flight
+// temporary file from a concurrent run, unrelated files, directories, or
+// symlinks.
+func TestWriteFileAtomicRemovesStaleTempFiles(t *testing.T) {
+	root := t.TempDir()
+	staleTime := time.Now().Add(-2 * time.Hour)
+
+	stale := filepath.Join(root, ".awesomegen-deadbeef.tmp")
+	require.NoError(t, os.WriteFile(stale, []byte("crashed\n"), 0o600))
+	require.NoError(t, os.Chtimes(stale, staleTime, staleTime))
+
+	fresh := filepath.Join(root, ".awesomegen-active.tmp")
+	require.NoError(t, os.WriteFile(fresh, []byte("in-flight\n"), 0o600))
+
+	unrelated := filepath.Join(root, "notes.tmp")
+	require.NoError(t, os.WriteFile(unrelated, []byte("keep\n"), 0o600))
+	require.NoError(t, os.Chtimes(unrelated, staleTime, staleTime))
+
+	emptyName := filepath.Join(root, ".awesomegen-.tmp")
+	require.NoError(t, os.WriteFile(emptyName, []byte("keep\n"), 0o600))
+	require.NoError(t, os.Chtimes(emptyName, staleTime, staleTime))
+
+	dirEntry := filepath.Join(root, ".awesomegen-dir.tmp")
+	require.NoError(t, os.Mkdir(dirEntry, 0o755))
+	require.NoError(t, os.Chtimes(dirEntry, staleTime, staleTime))
+
+	target := filepath.Join(root, "target.txt")
+	require.NoError(t, os.WriteFile(target, []byte("target\n"), 0o600))
+	require.NoError(t, os.Chtimes(target, staleTime, staleTime))
+	link := filepath.Join(root, ".awesomegen-link.tmp")
+	require.NoError(t, os.Symlink(target, link))
+
+	out := filepath.Join(root, "README.md")
+	require.NoError(t, writeFileAtomic(root, out, []byte("rendered\n")))
+
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	require.Equal(t, "rendered\n", string(data))
+
+	_, err = os.Lstat(stale)
+	require.True(t, os.IsNotExist(err), "stale leftover temp file must be removed")
+
+	require.FileExists(t, fresh)
+	require.FileExists(t, unrelated)
+	require.FileExists(t, emptyName)
+	require.DirExists(t, dirEntry)
+
+	fi, err := os.Lstat(link)
+	require.NoError(t, err)
+	require.NotZero(t, fi.Mode()&os.ModeSymlink, "symlink matching temp pattern must not be removed")
+	require.FileExists(t, target)
 }
