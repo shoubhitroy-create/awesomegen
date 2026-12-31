@@ -98,9 +98,9 @@ schema: ## Regenerate config-schema.json from the Go types
 .PHONY: schema-check
 schema-check: ## Fail when config-schema.json is out of date
 	@$(GO) generate ./...
-	@if ! git diff --quiet -- $(SCHEMA_FILE); then \
+	@if ! git diff --quiet HEAD -- $(SCHEMA_FILE); then \
 		echo "$(SCHEMA_FILE) is out of date: run 'make schema' and commit the result" >&2; \
-		git --no-pager diff -- $(SCHEMA_FILE); \
+		git --no-pager diff HEAD -- $(SCHEMA_FILE); \
 		exit 1; \
 	fi
 
