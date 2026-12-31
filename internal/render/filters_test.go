@@ -293,3 +293,96 @@ func TestEnrichAndFilterDropsARepositoryThatIsGone(t *testing.T) {
 		"a repository that is gone must not stop the run")
 	require.Empty(t, out.Categories[0].Items, "the entry of the repository that is gone is dropped")
 }
+
+// failingMapGH returns a configured error for selected repositories and
+// metadata for the rest.
+type failingMapGH struct {
+	repos map[string]github.RepoMeta
+	errs  map[string]error
+}
+
+func (f failingMapGH) GetRepo(_ context.Context, name string) (github.RepoMeta, error) {
+	if err, ok := f.errs[name]; ok {
+		return github.RepoMeta{}, err
+	}
+	return f.repos[name], nil
+}
+
+// TestEnrichAndFilterReportsAllMissingRepositories makes sure LookupError
+// names every missing repository (deduplicated in failure order) instead of
+// only the last one, and tells the user that the log holds the details.
+func TestEnrichAndFilterReportsAllMissingRepositories(t *testing.T) {
+	notFound := func(repo string) error {
+		req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/"+repo, nil)
+		require.NoError(t, err)
+		return &ghapi.ErrorResponse{
+			Response: &http.Response{StatusCode: http.StatusNotFound, Request: req},
+			Message:  repo + " not found",
+		}
+	}
+	clk := clockwork.NewFakeClockAt(time.Date(2025, 8, 1, 0, 0, 0, 0, time.UTC))
+	gh := failingMapGH{
+		repos: map[string]github.RepoMeta{
+			"live/repo": {FullName: "live/repo", Stars: 100, PushedAt: clk.Now().AddDate(0, -1, 0)},
+		},
+		errs: map[string]error{
+			"gone/one":   notFound("gone/one"),
+			"gone/two":   notFound("gone/two"),
+			"gone/three": notFound("gone/three"),
+		},
+	}
+	l := config.List{
+		Title: "T",
+		Categories: []*config.Category{
+			{Name: "First", Items: []*config.Item{
+				{Type: config.ItemGitHub, Repo: "gone/one"},
+				{Type: config.ItemGitHub, Repo: "live/repo"},
+				{Type: config.ItemGitHub, Repo: "gone/two"},
+			}},
+			{Name: "Second", Items: []*config.Item{
+				// Repeated missing repo must not be listed twice in Repos.
+				{Type: config.ItemGitHub, Repo: "gone/one"},
+				{Type: config.ItemGitHub, Repo: "gone/three"},
+			}},
+		},
+	}
+
+	out, err := (render.Enricher{GH: gh, Now: clk}).EnrichAndFilter(context.Background(), l)
+	require.Error(t, err)
+
+	var lookupErr *render.LookupError
+	require.True(t, errors.As(err, &lookupErr))
+	require.Equal(t, 4, lookupErr.Failed)
+	require.Equal(t, 5, lookupErr.Total)
+	require.Equal(t, []string{"gone/one", "gone/two", "gone/three"}, lookupErr.Repos)
+
+	msg := lookupErr.Error()
+	require.Contains(t, msg, "4 of 5 repositories could not be loaded")
+	require.Contains(t, msg, "gone/one, gone/two, gone/three")
+	require.Contains(t, msg, "log")
+	require.Contains(t, msg, "gone/three not found")
+	require.Len(t, out.Categories[0].Items, 1)
+	require.Equal(t, "live/repo", out.Categories[0].Items[0].GHMeta.FullName)
+}
+
+func TestLookupErrorErrorMessage(t *testing.T) {
+	baseErr := errors.New("404 Not Found")
+
+	t.Run("single repo", func(t *testing.T) {
+		e := &render.LookupError{Failed: 1, Total: 3, Repos: []string{"a/b"}, Err: baseErr}
+		msg := e.Error()
+		require.Contains(t, msg, "1 of 3 repositories could not be loaded")
+		require.Contains(t, msg, "a/b")
+		require.Contains(t, msg, "log")
+		require.Contains(t, msg, "last error: 404 Not Found")
+	})
+
+	t.Run("no repos populated", func(t *testing.T) {
+		e := &render.LookupError{Failed: 2, Total: 5, Err: baseErr}
+		msg := e.Error()
+		require.Contains(t, msg, "2 of 5 repositories could not be loaded")
+		require.Contains(t, msg, "log")
+		require.Contains(t, msg, "last error: 404 Not Found")
+		require.NotContains(t, msg, ": :")
+	})
+}

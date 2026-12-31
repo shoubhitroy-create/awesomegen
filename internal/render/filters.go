@@ -3,6 +3,7 @@ package render
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -29,11 +30,18 @@ type Enricher struct {
 type LookupError struct {
 	Failed int
 	Total  int
-	Err    error
+	// Repos lists the missing repositories in failure order, deduplicated.
+	Repos []string
+	Err   error
 }
 
 func (e *LookupError) Error() string {
-	return fmt.Sprintf("%d of %d repositories could not be loaded (last error: %v)", e.Failed, e.Total, e.Err)
+	if len(e.Repos) > 0 {
+		return fmt.Sprintf("%d of %d repositories could not be loaded: %s (see log for per-repository details; last error: %v)",
+			e.Failed, e.Total, strings.Join(e.Repos, ", "), e.Err)
+	}
+	return fmt.Sprintf("%d of %d repositories could not be loaded (see log for per-repository details; last error: %v)",
+		e.Failed, e.Total, e.Err)
 }
 
 func (e *LookupError) Unwrap() error { return e.Err }
@@ -105,6 +113,8 @@ func (e Enricher) EnrichAndFilter(ctx context.Context, list config.List) (config
 
 	var failures int
 	var total int
+	var failedRepos []string
+	failedSeen := map[string]struct{}{}
 	var lastErr error
 	for ci := range out.Categories {
 		if out.Categories[ci] == nil {
@@ -148,6 +158,10 @@ func (e Enricher) EnrichAndFilter(ctx context.Context, list config.List) (config
 					// repository does not empty a curated list
 					// without a word.
 					failures++
+					if _, dup := failedSeen[it.Repo]; !dup {
+						failedSeen[it.Repo] = struct{}{}
+						failedRepos = append(failedRepos, it.Repo)
+					}
 					lastErr = res.err
 					continue
 				}
@@ -173,7 +187,7 @@ func (e Enricher) EnrichAndFilter(ctx context.Context, list config.List) (config
 		e.Log.Info("enriched category", "name", out.Categories[ci].Name, "items", len(out.Categories[ci].Items))
 	}
 	if failures > 0 {
-		return out, &LookupError{Failed: failures, Total: total, Err: lastErr}
+		return out, &LookupError{Failed: failures, Total: total, Repos: failedRepos, Err: lastErr}
 	}
 	return out, nil
 }
