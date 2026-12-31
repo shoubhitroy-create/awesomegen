@@ -167,13 +167,25 @@ func newAnchorSet() *anchorSet {
 	}
 }
 
+// fallbackAnchor is used by anchorSet.unique when a heading has no word
+// characters, hyphens or spaces, so the table of contents never emits an
+// empty "#" link.
+const fallbackAnchor = "section"
+
 // unique returns the anchor for heading, adding a numeric suffix if that
 // anchor has already been used.
 //
 // GitHub counts the repetitions of a heading and appends the counter to the
-// base anchor.
+// base anchor. A heading that contains no word characters, hyphens or spaces
+// yields an empty anchor, which would link to "#" (the top of the document)
+// in the table of contents. Using fallbackAnchor keeps every ToC anchor
+// deterministic and non-empty (deduplicated as "section", "section-1", etc.)
+// without changing Anchor itself, which continues to mirror GitHub.
 func (a *anchorSet) unique(heading string) string {
 	base := Anchor(heading)
+	if base == "" {
+		base = fallbackAnchor
+	}
 	n := a.seen[base]
 	candidate := base
 	if n > 0 {

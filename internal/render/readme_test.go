@@ -702,3 +702,26 @@ func TestMarkdownRendersTheCuratedTitleOfARepository(t *testing.T) {
 	// An entry without a title keeps the name of the repository.
 	require.Contains(t, md, "- [b/two](https://github.com/b/two)")
 }
+
+// TestMarkdownUsesFallbackAnchorForPunctuationOnlyHeadings makes sure that
+// category headings without word characters do not produce empty "(#)" or
+// "(#-1)" links in the table of contents.
+func TestMarkdownUsesFallbackAnchorForPunctuationOnlyHeadings(t *testing.T) {
+	md, err := Markdown(config.List{
+		Title: "Symbols",
+		Categories: []*config.Category{
+			{Name: "+++", Items: []*config.Item{
+				{GHMeta: &github.RepoMeta{FullName: "a/one", URL: "https://github.com/a/one"}},
+			}},
+			{Name: "!!!", Items: []*config.Item{
+				{GHMeta: &github.RepoMeta{FullName: "b/two", URL: "https://github.com/b/two"}},
+			}},
+		},
+	})
+	require.NoError(t, err)
+
+	require.Contains(t, md, "- [+++](#section)")
+	require.Contains(t, md, `- [\!\!\!](#section-1)`)
+	require.NotContains(t, md, "(#)")
+	require.NotContains(t, md, "(#-1)")
+}

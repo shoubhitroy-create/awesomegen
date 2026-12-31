@@ -116,6 +116,20 @@ func TestAnchorSetFollowsGitHub(t *testing.T) {
 	require.Equal(t, "ai-1-1", set.unique("ai-1"))
 }
 
+// TestAnchorSetUsesFallbackForEmptyAnchor makes sure a heading that has no
+// word characters, hyphens or spaces receives a deterministic non-empty
+// fallback anchor instead of "" (which would render as a broken "#" link in
+// the table of contents), while keeping Anchor itself aligned with GitHub.
+func TestAnchorSetUsesFallbackForEmptyAnchor(t *testing.T) {
+	require.Equal(t, "", Anchor("+++"))
+
+	set := newAnchorSet()
+	require.Equal(t, "section", set.unique("+++"))
+	require.Equal(t, "section-1", set.unique("!!!"))
+	require.Equal(t, "section-2", set.unique("Section"))
+	require.Equal(t, "section-3", set.unique("   "))
+}
+
 // TestSanitizeURLEncodesTheBackslash makes sure that a backslash cannot end
 // the link destination.
 //
