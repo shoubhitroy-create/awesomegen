@@ -63,13 +63,15 @@ The image is published to `ghcr.io/davidcollom/awesomegen` with the tags
 `vX.Y.Z`, `vX`, `vX.Y` and `latest`:
 
 ```bash
-docker run --rm -v "$PWD:/work" -w /work ghcr.io/davidcollom/awesomegen:v1 --config config.yaml
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work ghcr.io/davidcollom/awesomegen:v1 --config config.yaml
 ```
 
-The image runs as the non-root user 65532 (from the distroless base). It
-therefore cannot write into a directory that is owned by another user, which
-is one of the reasons why the GitHub Action is a composite action and not a
-Docker action - see the comment in [action.yml](action.yml).
+The image runs as the non-root user 65532 (from the distroless base), so
+`--user "$(id -u):$(id -g)"` runs it as the owner of the mounted working
+directory. Without it, the container cannot write into a directory that is
+owned by another user, which is one of the reasons why the GitHub Action is a
+composite action and not a Docker action - see the comment in
+[action.yml](action.yml).
 
 ### GitHub Action
 

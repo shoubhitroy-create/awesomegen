@@ -16,7 +16,7 @@ branding:
 # keeps the workspace permissions intact, needs no container pull, and it
 # works on Linux, macOS and Windows runners.
 # The published container image is still available for anyone who prefers to
-# run it directly: `docker run --rm -v "$PWD:/work" -w /work ghcr.io/davidcollom/awesomegen:v1.0.0`.
+# run it directly: `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work ghcr.io/davidcollom/awesomegen:v1.0.0`.
 inputs:
   config:
     description: "Path to the awesomegen configuration file, relative to the workspace."
